@@ -378,8 +378,8 @@ class Game:
         if not old:
             need = self.min_meld(side)
             if pts < need:
-                raise GameError('Para bajar por primera vez necesitas %d puntos (llevas %d).'
-                                % (need, pts))
+                raise GameError('Para bajar por primera vez necesitas %d puntos (llevas %d '
+                                'contando el %s del pozo).' % (need, pts, label(top)))
         rest = self.pile[:-1]
         rest_hand = [c for c in rest if not is_red3(c)]
         hand_after = len(self.hands[p]) - (len(used) - 1) + len(rest_hand)

@@ -177,6 +177,22 @@
   }
 
   const initial = name => (String(name || '?').trim()[0] || '?').toUpperCase();
+  const cardLabel = c => c.r === 'JK' ? 'joker' : c.r + SYM[c.s];
+
+  // Antes de robar: si lo elegido (o preparado) lleva cartas del número de arriba del pozo,
+  // esa carta del pozo también cuenta para la salida.
+  function pileBonus(g) {
+    const top = g.pile.top;
+    if (!top || g.pile.blocked || g.hand_over || g.turn !== g.me || g.phase !== 'draw') return null;
+    const byId = new Map(g.hand.map(c => [c.id, c]));
+    const ids = [...S.sel, ...S.staged.flatMap(gr => gr.cards)];
+    return ids.some(id => { const c = byId.get(id); return c && !isWild(c) && c.r === top.r; }) ? top : null;
+  }
+  function takePoints(g) {
+    const byId = new Map(g.hand.map(c => [c.id, c]));
+    const ids = [...S.sel, ...S.staged.flatMap(gr => gr.cards)];
+    return ids.reduce((a, id) => a + (byId.has(id) ? pts(byId.get(id)) : 0), 0) + pts(g.pile.top);
+  }
 
   function handLayout(n) {
     const W = Math.min(document.documentElement.clientWidth, 900) - 22;
@@ -342,14 +358,26 @@
     const n = S.sel.size, ns = S.staged.length, b = [];
     let hint = '';
     if (g.phase === 'draw') {
-      b.push(`<button class="btn primary" data-act="draw">${g.stock ? 'Robar del mazo' : 'Mazo vacío: acabar la mano'}</button>`);
-      b.push(`<button class="btn" data-act="take">${n ? `Llevarme el pozo (con ${n})` : 'Llevarme el pozo'}</button>`);
-      if (n >= 3 && !g.sides[g.my_side].melded) b.push('<button class="btn ghost" data-act="stage">Preparar otra combinación</button>');
+      const sd = g.sides[g.my_side], top = g.pile.top, bonus = pileBonus(g);
+      const takeFirst = bonus && (n || ns);
+      const drawBtn = `<button class="btn ${takeFirst ? '' : 'primary'}" data-act="draw">${g.stock ? 'Robar del mazo' : 'Mazo vacío: acabar la mano'}</button>`;
+      const takeBtn = `<button class="btn ${takeFirst ? 'primary' : ''}" data-act="take">${n ? `Llevarme el pozo (con ${n})` : 'Llevarme el pozo'}</button>`;
+      if (takeFirst) b.push(takeBtn, drawBtn); else b.push(drawBtn, takeBtn);
+      if (n >= 3 && !sd.melded) b.push('<button class="btn ghost" data-act="stage">Preparar otra combinación</button>');
       if (!n && !ns) {
         hint = g.opt.frozen ? 'Para llevarte el pozo, elige antes en tu mano la pareja de la carta de arriba.'
           : 'Para llevarte el pozo, elige antes las cartas de tu mano que van con la de arriba.';
-      } else if (ns) {
-        hint = 'Las combinaciones preparadas se bajarán junto con el pozo.';
+      } else if (bonus && !sd.melded) {
+        const sum = takePoints(g);
+        hint = `Con el <b>${cardLabel(top)}</b> del pozo sumas <b>${sum} de ${sd.min}</b> puntos.` +
+          (sum >= sd.min ? ' Pulsa «Llevarme el pozo».' : ' Te faltan puntos: añade más cartas o prepara otra combinación.');
+      } else if (bonus) {
+        hint = `Pulsa «Llevarme el pozo» para bajar el ${cardLabel(top)} con tus cartas.`;
+      } else if (top && !g.pile.blocked && !isWild(top)) {
+        hint = (g.opt.frozen || !sd.melded
+          ? `Para llevarte el pozo tienes que elegir una pareja de ${PLURAL[top.r] || top.r}.`
+          : `Para llevarte el pozo elige las cartas que van con el ${cardLabel(top)}.`) +
+          (ns ? ' Las combinaciones preparadas se bajarán junto con el pozo.' : '');
       }
     } else {
       if (n) b.push(`<button class="btn" data-act="stage">Combinar (${n})</button>`);
@@ -490,7 +518,10 @@
     let stagedHtml = '';
     if (S.staged.length) {
       const total = S.staged.reduce((a, gr) => a + gr.cards.reduce((b, id) => b + pts(byId.get(id)), 0), 0);
-      const need = mySide.melded ? '' : ` · ${total} de ${mySide.min} puntos`;
+      const bonus = pileBonus(g);
+      const need = mySide.melded ? ''
+        : bonus ? ` · ${takePoints(g)} de ${mySide.min} puntos con el ${cardLabel(bonus)} del pozo`
+          : ` · ${total} de ${mySide.min} puntos`;
       stagedHtml = `<div class="staged"><div class="sh">Preparado para bajar${need}</div>${S.staged.map((gr, i) => {
         const cs = gr.cards.map(id => byId.get(id));
         const r = gr.to || (cs.find(c => !isWild(c)) || {}).r;
@@ -538,7 +569,10 @@
 
   async function doDraw() {
     if (!myPhase('draw')) return;
-    if (!S.st.game.stock && !confirm('El mazo está vacío: si robas, se acaba la mano. ¿Seguro?')) return;
+    const g = S.st.game, bonus = pileBonus(g);
+    if (bonus && (S.sel.size || S.staged.length) && !confirm(`Has elegido cartas que van con el ${cardLabel(bonus)} del pozo. ` +
+      'Si robas del mazo ya no podrás llevarte el pozo en este turno. ¿Robar del mazo de todas formas?')) return;
+    if (!g.stock && !confirm('El mazo está vacío: si robas, se acaba la mano. ¿Seguro?')) return;
     await act('draw');
   }
 
