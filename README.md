@@ -8,7 +8,7 @@ De 2 a 8 jugadores (hasta 4 parejas), con las reglas de casa:
 - Salida: 50 puntos (hasta 1500), 90 (desde 1500), 120 (desde 3000) y 15 si vais en negativo. La salida es de la pareja.
 - El pozo siempre se coge con una pareja natural de la carta de arriba.
 - Treses rojos boca arriba (100 puntos); el 3 negro bloquea el pozo.
-- Se cierra con 1 canasta. Si al acabar una pareja no tiene canasta, todo le resta.
+- Se cierra con 1 canasta, dejando siempre la última carta en el pozo. Si al acabar una pareja no tiene canasta, todo le resta.
 - Partida a 5000 puntos.
 
 ## Cómo se juega

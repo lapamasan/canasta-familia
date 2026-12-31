@@ -475,8 +475,10 @@
           : 'Se ha acabado el mazo y ya no se puede barajar el pozo: si robas, se acaba la mano. ') + hint;
       }
     } else {
+      // cartas que te quedarían en la mano: para cerrar siempre hay que dejar una en el pozo
+      const left = g.hand.length - S.staged.reduce((a, gr) => a + gr.cards.length, 0) - n;
       const one = n === 1 ? selCards()[0] : null;
-      const oneFits = one && !ns && fitsTable(g, one);
+      const oneFits = one && !ns && left > 0 && fitsTable(g, one);
       if (ns || n >= 2) b.push(`<button class="btn primary" data-act="meld">${ns && n >= 2 ? 'Bajar todo' : n >= 2 ? `Bajar (${n})` : 'Bajar'}</button>`);
       if (oneFits) b.push('<button class="btn primary" data-act="meldone">Bajar a la mesa</button>');
       if (n >= 2) b.push(`<button class="btn" data-act="stage">Combinar (${n})</button>`);
@@ -505,6 +507,9 @@
           : 'Pulsa «Descartar» para tirar esta carta, o toca una combinación vuestra para añadirla.';
       } else {
         hint = 'Pulsa «Bajar», o elige la carta que quieres descartar.';
+      }
+      if (left === 0 && n !== 1 && (n || ns)) {
+        hint = 'Para cerrar tienes que dejar una carta en el pozo: quita una de las elegidas y descártala.';
       }
     }
     return out(hint, b);
@@ -955,7 +960,7 @@
         <li>Los treses rojos se ponen solos en la mesa y valen 100 cada uno (los 4, 800).${o.nocan ? ' Si al acabar no tenéis canasta, restan.' : ' Si no habéis bajado nada, restan.'}</li>
         <li>Los treses negros solo se bajan para cerrar (3 o más, sin comodines).</li></ul>
       <h3>Cerrar y puntos</h3><ul>
-        <li>Para cerrar hace falta ${o.close} canasta${o.close > 1 ? 's' : ''}. Cerrar vale 100 (200 si cierras de golpe, sin haber bajado antes).</li>
+        <li>Para cerrar hace falta ${o.close} canasta${o.close > 1 ? 's' : ''} y hay que dejar siempre la última carta en el pozo (no se cierra bajando todas). Cerrar vale 100 (200 si cierras de golpe, sin haber bajado antes).</li>
         <li>Al acabar la mano, las canastas y las cartas de la mesa suman y las de la mano restan.</li>
         ${o.nocan ? '<li>Si una pareja no tiene ninguna canasta, todo le resta: lo de la mesa y lo de la mano.</li>' : ''}
         <li>Si se acaba el mazo, se deja la carta de arriba del pozo y el resto se baraja como mazo nuevo. Como mucho 3 veces por mano: la cuarta, se acaba la mano.</li>

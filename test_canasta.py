@@ -142,6 +142,12 @@ def test_going_out_and_score():
     g = bare(4)
     K = lambda s, d=0: card('K', s, d)
     canasta = [K('S'), K('H'), K('D'), K('C'), K('S', 1), K('H', 1)]
+    # para cerrar hay que dejar siempre una carta en el pozo
+    setup(g, 0, [K('D', 1)], [card('4')], melds={'K': canasta}, phase='play')
+    raises(lambda: g.meld(0, [{'cards': [K('D', 1)], 'to': 'K'}]), 'pozo')
+    Q = lambda s, d=0: card('Q', s, d)
+    setup(g, 0, [Q('S'), Q('H')], [Q('D')], melds={'K': canasta + [K('D', 1)]})
+    raises(lambda: g.take(0, [{'cards': [Q('D'), Q('S'), Q('H')]}]), 'pozo')
     setup(g, 0, [K('D', 1), card('9')], [card('4')], melds={'K': canasta}, phase='play')
     g.hands[1] = [card('JK')]  # rival con un joker en la mano: -50
     g.stock.remove(card('JK'))

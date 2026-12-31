@@ -313,6 +313,9 @@ class Game:
             raise GameError('Los treses negros solo se pueden bajar para cerrar.')
         if hand_after == 0 and not can_close:
             raise GameError(self._close_msg())
+        if hand_after == 0 and not discarding:   # regla de casa: se cierra siempre descartando
+            raise GameError('Para cerrar tienes que dejar una carta en el pozo: quédate con una '
+                            'y descártala.')
         if not discarding and hand_after == 1 and not can_close:
             raise GameError('Tienes que quedarte con al menos 2 cartas (una para descartar) '
                             'hasta que podáis cerrar.')
