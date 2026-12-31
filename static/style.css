@@ -140,6 +140,8 @@ input { font: inherit; }
 .meld.canasta .card { margin: 0; }
 .meld.canasta.nat .card { box-shadow: 3px 3px 0 #d0142c, 5px 5px 0 #fff; }
 .meld.canasta.mix .card { box-shadow: 3px 3px 0 #222, 5px 5px 0 #fff; }
+.meld.canasta.oc .card { box-shadow: 3px 3px 0 var(--gold), 5px 5px 0 #fff, 0 0 10px rgba(245,197,66,.8); }
+.meld.oc .cb { color: var(--gold) !important; }
 .meld .cb { font-size: 10px; font-weight: 800; margin-top: 6px; text-transform: uppercase; letter-spacing: .3px; }
 .meld.nat .cb { color: #ffb4b4; }
 
@@ -160,9 +162,14 @@ input { font: inherit; }
 .hrow { display: flex; justify-content: center; }
 .hrow + .hrow { margin-top: 20px; }
 .hand .card { cursor: pointer; box-shadow: -2px 1px 4px rgba(0,0,0,.35); }
+.hand .card.fits { background: #c9f5d3; border-color: #1f9d4c; }
 .hand .card.drawn { box-shadow: 0 0 0 3px var(--gold), 0 0 12px rgba(245,197,66,.85); }
 .hand .card.sel { transform: translateY(-13px); box-shadow: 0 0 0 3px var(--blue), 0 6px 10px rgba(0,0,0,.4); }
 .hand .card.drawn::after { content: "★"; position: absolute; left: 1px; bottom: -16px; width: 15px; height: 13px; background: var(--gold); color: #3a2a00; font-size: 10px; line-height: 13px; text-align: center; border-radius: 4px; }
+
+.sortrow { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; align-items: center; font-size: 12px; padding: 2px 0 6px; }
+.sortrow button { border: 0; border-radius: 8px; padding: 5px 8px; background: rgba(255,255,255,.13); font-weight: 700; font-size: 12px; }
+.sortrow button.on { background: #fff; color: var(--felt-dark); }
 
 /* ---------- ayuda (debajo de la mano) ---------- */
 .tip { text-align: center; font-size: 14px; line-height: 1.35; padding: 8px 12px; margin: 8px 2px 0; border-radius: 12px; background: rgba(0,0,0,.25); }

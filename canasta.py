@@ -13,11 +13,16 @@ RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
 SUITS = ['S', 'H', 'D', 'C']  # picas, corazones, diamantes, treboles
 SYM = {'S': '\u2660', 'H': '\u2665', 'D': '\u2666', 'C': '\u2663'}
 DECK = 54
-ORDER = ['4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2', 'JK', '3']
+ORDER = ['4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2', 'JK', '3', 'W']
 ORDER_IDX = {r: i for i, r in enumerate(ORDER)}
 PLURAL = {'A': 'ases', '3': 'treses', '4': 'cuatros', '5': 'cincos', '6': 'seises',
           '7': 'sietes', '8': 'ochos', '9': 'nueves', '10': 'dieces', 'J': 'jotas',
-          'Q': 'reinas', 'K': 'reyes'}
+          'Q': 'reinas', 'K': 'reyes', 'W': 'monos'}
+# 'W' es la canasta de monos (solo comodines). Una "oculta" es una canasta que se baja entera de
+# golpe desde la mano: de cartas normales (sin monos) vale 1000 y de monos 2000.
+OCULTA = 1000
+MONOS = 2000
+MAX_REFILLS = 3   # veces que se puede barajar el pozo como mazo nuevo en una mano
 PLAYERS = (2, 3, 4, 6, 8)
 DECKS = {2: 2, 3: 2, 4: 2, 6: 3, 8: 4}
 PILE_HIDDEN = 6   # cartas tapadas debajo de la primera carta del pozo
@@ -201,6 +206,8 @@ class Game:
         self.hands = [[] for _ in range(self.n)]
         self.melds = [dict() for _ in self.sides]
         self.red3 = [[] for _ in self.sides]
+        self.oculta = [set() for _ in self.sides]
+        self.refills = 0
         self.hand_over = False
         prev = getattr(self, 'result', None)
         self.prev = {'hand_no': self.hand_no - 1, 'result': prev} if prev else None
@@ -268,10 +275,12 @@ class Game:
                 r = rs.pop()
                 if to is not None and to != r:
                     raise GameError('Esas cartas no van en esa combinación.')
-            else:
-                if to is None or to not in new:
-                    raise GameError('Los comodines tienen que ir con cartas naturales.')
+            elif to is None:
+                r = 'W'   # monos solos: canasta de monos
+            elif to in new:
                 r = to
+            else:
+                raise GameError('Los comodines tienen que ir con cartas naturales.')
             if r == '3' and any(is_wild(c) for c in cards):
                 raise GameError('Los treses negros no se pueden bajar con comodines.')
             before = new.get(r)
@@ -284,6 +293,11 @@ class Game:
                 touched.append(r)
         for r in touched:
             cs = new[r]
+            if r == 'W':
+                if len(cs) < 7:
+                    raise GameError('Los monos solos solo se bajan de golpe, 7 o más (oculta de '
+                                    'monos). Si no, tienen que ir con cartas normales.')
+                continue
             w = sum(1 for c in cs if is_wild(c))
             if len(cs) < 3:
                 raise GameError('Una combinación necesita al menos 3 cartas (%s).' % PLURAL[r])
@@ -303,7 +317,7 @@ class Game:
             raise GameError('Tienes que quedarte con al menos 2 cartas (una para descartar) '
                             'hasta que podáis cerrar.')
 
-    def _describe(self, side, old, new, touched):
+    def _describe(self, side, old, new, touched, ocultas=()):
         parts, news = [], []
         for r in touched:
             k = len(new[r]) - len(old.get(r, []))
@@ -311,28 +325,64 @@ class Game:
                 parts.append('%d a los %s' % (k, PLURAL[r]))
             else:
                 parts.append('%d %s' % (k, PLURAL[r]))
-            if len(new[r]) >= 7 and len(old.get(r, [])) < 7:
+            if r in ocultas:
+                news.append('¡Oculta de %s! (%s puntos)'
+                            % (PLURAL[r], '2.000' if r == 'W' else '1.000'))
+            elif len(new[r]) >= 7 and len(old.get(r, [])) < 7:
                 news.append('¡Canasta %s de %s!' % ('limpia' if _is_natural(new[r]) else 'sucia',
                                                     PLURAL[r]))
         return ', '.join(parts), news
 
+    @staticmethod
+    def _new_ocultas(old, new, top=None):
+        """Canastas nuevas bajadas enteras de golpe desde la mano (sin la carta del pozo):
+        de cartas normales sin monos, o de monos."""
+        out = []
+        for r, cs in new.items():
+            if r in old or len(cs) < 7 or (top is not None and top in cs):
+                continue
+            if r == 'W' or _is_natural(cs):
+                out.append(r)
+        return out
+
     # ------------------------------------------------------------ acciones
+    def _refill(self):
+        """Mazo vacío: se deja la carta de arriba del pozo y el resto se baraja como mazo nuevo."""
+        if self.stock:
+            return True
+        if len(self.pile) < 2 or self.refills >= MAX_REFILLS:
+            return False
+        rest = self.pile[:-1]
+        _rng.shuffle(rest)
+        self.stock = rest
+        self.pile = self.pile[-1:]
+        self.hidden = 0
+        self.refills += 1
+        self._say('Se ha acabado el mazo: se barajan %d cartas del pozo y se sigue (%d de %d).'
+                  % (len(rest), self.refills, MAX_REFILLS))
+        return True
+
+    def _empty_msg(self):
+        if self.refills >= MAX_REFILLS:
+            return 'Se ha acabado el mazo por %sª vez: se acaba la mano.' % (MAX_REFILLS + 1)
+        return 'Se ha acabado el mazo y no quedan cartas en el pozo para barajar.'
+
     def draw(self, p):
         self._check_turn(p, 'draw')
         side = self.side_of[p]
-        if not self.stock:
-            self._say('Se ha acabado el mazo.')
+        if not self._refill():
+            self._say(self._empty_msg())
             self._end_hand(None)
             return
         drawn, ended = [], False
         for _ in range(self.opt['draw']):
-            if not self.stock:
+            if not self._refill():
                 break
             c = self.stock.pop()
             while c is not None and is_red3(c):
                 self.red3[side].append(c)
                 self._say('%s roba un 3 rojo (%s).' % (self.names[p], label(c)))
-                c = self.stock.pop() if self.stock else None
+                c = self.stock.pop() if self._refill() else None
             if c is None:
                 ended = True
                 break
@@ -341,7 +391,7 @@ class Game:
         self.last_drawn = drawn
         self.last_from = 'stock'
         if ended:
-            self._say('Se ha acabado el mazo.')
+            self._say(self._empty_msg())
             self._end_hand(None)
             return
         self.phase = 'play'
@@ -378,7 +428,8 @@ class Game:
                             '(sin comodines) en la mano.' % PLURAL[r])
         old = self.melds[side]
         new, used, pts, touched = self._simulate(side, self.hands[p] + [top], groups)
-        if not old:
+        ocultas = self._new_ocultas(old, new, top)
+        if not old and not ocultas:   # con una oculta se sale sin contar puntos
             need = self.min_meld(side)
             if pts < need:
                 raise GameError('Para bajar por primera vez necesitas %d puntos (llevas %d '
@@ -392,6 +443,7 @@ class Game:
             if c != top:
                 self.hands[p].remove(c)
         self.melds[side] = new
+        self.oculta[side].update(ocultas)
         self.pile = []
         self.hidden = 0
         for c in rest:
@@ -401,7 +453,7 @@ class Game:
         self.last_drawn = list(rest_hand)
         self.last_from = 'pile'
         self.phase = 'play'
-        desc, news = self._describe(side, old, new, touched)
+        desc, news = self._describe(side, old, new, touched, ocultas)
         self._say('%s coge el pozo (%d carta%s) y baja %s.'
                   % (self.names[p], len(rest) + 1, '' if not rest else 's', desc))
         for t in news:
@@ -421,9 +473,11 @@ class Game:
         if not groups and discard is None:
             raise GameError('No has elegido ninguna carta.')
         old = self.melds[side]
+        ocultas = []
         if groups:
             new, used, pts, touched = self._simulate(side, self.hands[p], groups)
-            if not old:
+            ocultas = self._new_ocultas(old, new)
+            if not old and not ocultas:   # con una oculta se sale sin contar puntos
                 need = self.min_meld(side)
                 if pts < need:
                     raise GameError('Para bajar por primera vez necesitas %d puntos (llevas %d).'
@@ -441,8 +495,9 @@ class Game:
         # -- aplicar
         self.hands[p] = remaining
         self.melds[side] = new
+        self.oculta[side].update(ocultas)
         if groups:
-            desc, news = self._describe(side, old, new, touched)
+            desc, news = self._describe(side, old, new, touched, ocultas)
             self._say('%s baja %s.' % (self.names[p], desc))
             for t in news:
                 self._say(t)
@@ -470,12 +525,16 @@ class Game:
         rows = []
         for s, ps in enumerate(self.sides):
             melds = self.melds[s]
-            nat = sum(1 for cs in melds.values() if len(cs) >= 7 and _is_natural(cs))
-            mix = sum(1 for cs in melds.values() if len(cs) >= 7 and not _is_natural(cs))
+            hid = self.oculta[s]
+            cans = [(r, cs) for r, cs in melds.items() if len(cs) >= 7]
+            mon = sum(1 for r, _ in cans if r == 'W' and r in hid)
+            oc = sum(1 for r, _ in cans if r != 'W' and r in hid)
+            nat = sum(1 for r, cs in cans if r not in hid and _is_natural(cs))
+            mix = sum(1 for r, cs in cans if r not in hid and not _is_natural(cs))
             nr = len(self.red3[s])
             red_pts = 200 * nr if nr >= 4 else 100 * nr   # los 4 (o mas) valen doble
             meld_pts = sum(points(c) for cs in melds.values() for c in cs)
-            if self.opt['nocan'] and nat + mix == 0:
+            if self.opt['nocan'] and not cans:
                 # regla de casa: sin ninguna canasta, todo resta (lo bajado y los 3 rojos)
                 meld_pts = -meld_pts
                 red_pts = -red_pts
@@ -485,9 +544,10 @@ class Game:
             if went_out is not None and self.side_of[went_out] == s:
                 out_pts = 200 if concealed else 100
             hand_pts = -sum(points(c) for p in ps for c in self.hands[p])
-            total = nat * 500 + mix * 300 + red_pts + out_pts + meld_pts + hand_pts
+            total = (nat * 500 + mix * 300 + oc * OCULTA + mon * MONOS
+                     + red_pts + out_pts + meld_pts + hand_pts)
             self.scores[s] += total
-            rows.append({'nat': nat, 'mix': mix, 'red3': nr, 'red_pts': red_pts,
+            rows.append({'nat': nat, 'mix': mix, 'oc': oc, 'mon': mon, 'red3': nr, 'red_pts': red_pts,
                          'out_pts': out_pts, 'meld_pts': meld_pts, 'hand_pts': hand_pts,
                          'total': total, 'score': self.scores[s]})
         self.result = {'went_out': went_out, 'concealed': concealed, 'sides': rows}
@@ -508,7 +568,8 @@ class Game:
             sides.append({
                 'players': ps,
                 'melds': [{'r': r, 'cards': [card_obj(c) for c in sorted(cs, key=sort_key)],
-                           'canasta': len(cs) >= 7, 'natural': _is_natural(cs)}
+                           'canasta': len(cs) >= 7, 'natural': _is_natural(cs),
+                           'oculta': r in self.oculta[s]}
                           for r, cs in melds],
                 'red3': [card_obj(c) for c in self.red3[s]],
                 'score': self.scores[s],
@@ -523,6 +584,7 @@ class Game:
             'counts': [len(h) for h in self.hands],
             'hand': [card_obj(c) for c in sorted(self.hands[p], key=sort_key)],
             'stock': len(self.stock),
+            'refills_left': MAX_REFILLS - self.refills,
             'decks': self.ndecks,
             'pile': {'count': len(self.pile), 'top': card_obj(top) if top is not None else None,
                      'hidden': self.hidden,

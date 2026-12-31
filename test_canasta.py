@@ -54,6 +54,8 @@ def setup(g, p, hand, pile, melds=None, phase='draw'):
     if melds:
         g.melds[g.side_of[p]] = {r: list(cs) for r, cs in melds.items()}
     g.red3 = [[] for _ in g.sides]
+    g.oculta = [set() for _ in g.sides]
+    g.hand_over = False
     g.stock = [c for c in range(C.DECK * g.ndecks) if c not in used]
     g.turn, g.phase = p, phase
     g.melded_at_start = bool(melds)
@@ -157,6 +159,85 @@ def test_going_out_and_score():
     check_total(g)
     g.next_hand()
     assert not g.hand_over and g.hand_no == 2
+
+
+def test_oculta():
+    g = bare(4)
+    F = lambda s, d=0: card('4', s, d)
+    four7 = [F('S'), F('H'), F('D'), F('C'), F('S', 1), F('H', 1), F('D', 1)]   # 35 puntos
+    # oculta de cartas normales: sale aunque no llegue a los 50 puntos
+    setup(g, 0, four7 + [card('9'), card('K')], [card('5')], phase='play')
+    g.meld(0, [{'cards': four7}])
+    assert g.oculta[0] == {'4'} and len(g.melds[0]['4']) == 7
+    assert g.view(0)['sides'][0]['melds'][0]['oculta']
+    check_total(g)
+    # con un mono dentro no es oculta (y entonces si pide los puntos de salida)
+    six = four7[:6] + [card('2')]
+    setup(g, 0, six + [card('9'), card('K')], [card('5')], phase='play')
+    g.scores[0] = 1500
+    raises(lambda: g.meld(0, [{'cards': six}]), '90 puntos')
+    g.scores[0] = 0
+    # monos: menos de 7 no se pueden bajar solos
+    W = [card('2', s, d) for d in (0, 1) for s in C.SUITS] + [card('JK', deck=d) for d in (0, 1)]
+    setup(g, 0, W[:6] + [card('9'), card('K')], [card('5')], phase='play')
+    raises(lambda: g.meld(0, [{'cards': W[:6]}]), 'de golpe')
+    # oculta de monos
+    setup(g, 0, W[:7] + [card('9'), card('K')], [card('5')], phase='play')
+    g.meld(0, [{'cards': W[:7]}])
+    assert g.oculta[0] == {'W'} and g.view(0)['sides'][0]['canastas'] == 1
+    check_total(g)
+    # se le pueden añadir mas monos
+    g.hands[0].append(W[7])
+    g.stock.remove(W[7])
+    g.meld(0, [{'cards': [W[7]]}])
+    assert len(g.melds[0]['W']) == 8
+    # puntos: oculta de monos 2000 + oculta normal 1000 + cierre
+    K = lambda s, d=0: card('K', s, d)
+    kings = [K('S'), K('H'), K('D'), K('C'), K('S', 1), K('H', 1), K('D', 1)]
+    setup(g, 0, W[:7] + kings + [card('9')], [card('5')], phase='play')
+    g.meld(0, [{'cards': W[:7]}, {'cards': kings}], card('9'))
+    assert g.hand_over
+    r = g.result['sides'][0]
+    assert r['mon'] == 1 and r['oc'] == 1 and r['nat'] == 0 and r['mix'] == 0, r
+    wild_pts = sum(C.points(c) for c in W[:7])
+    assert r['total'] == 2000 + 1000 + wild_pts + 70 + 200, r   # cierra de golpe: 200
+    # una canasta que se va completando poco a poco no es oculta
+    g = bare(4)
+    setup(g, 0, kings[3:] + [card('9'), card('8')], [card('5')], melds={'K': kings[:3]},
+          phase='play')
+    g.meld(0, [{'cards': kings[3:], 'to': 'K'}])
+    assert not g.oculta[0]
+    # con la carta del pozo tampoco es oculta
+    setup(g, 0, kings[:6] + [card('9'), card('8')], [card('5'), K('C', 1)])
+    g.take(0, [{'cards': kings[:6] + [K('C', 1)]}])
+    assert not g.oculta[0] and len(g.melds[0]['K']) == 7
+
+
+def test_refill():
+    g = bare(4)
+    setup(g, 0, [card('9'), card('K')], [card('4'), card('5'), card('6'), card('7')])
+    keep = list(g.stock)
+    g.stock = []
+    g.hands[1] = keep          # para no perder cartas en la cuenta
+    g.draw(0)
+    assert not g.hand_over and g.phase == 'play'
+    assert g.pile == [card('7')] and len(g.stock) == 2 and len(g.hands[0]) == 3
+    check_total(g)
+    # como mucho 3 barajadas por mano
+    g = bare(4)
+    setup(g, 0, [card('9'), card('K')], [card('4'), card('5'), card('6'), card('7')])
+    g.hands[1] = list(g.stock)
+    g.stock = []
+    g.refills = 3
+    g.draw(0)
+    assert g.hand_over
+    # sin cartas en el pozo para barajar: se acaba la mano
+    g = bare(4)
+    setup(g, 0, [card('9'), card('K')], [card('7')])
+    g.hands[1] = list(g.stock)
+    g.stock = []
+    g.draw(0)
+    assert g.hand_over
 
 
 # ---------------------------------------------------------------- bots
