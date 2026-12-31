@@ -206,6 +206,7 @@ class Game:
         self.prev = {'hand_no': self.hand_no - 1, 'result': prev} if prev else None
         self.result = None
         self.last_drawn = []
+        self.last_from = None
         for _ in range(int(self.opt['hand'])):
             for p in range(self.n):
                 self.hands[p].append(self.stock.pop())
@@ -242,6 +243,7 @@ class Game:
         self.turn = (self.turn + 1) % self.n
         self.phase = 'draw'
         self.last_drawn = []
+        self.last_from = None
         self.melded_at_start = bool(self.melds[self.side_of[self.turn]])
 
     # ------------------------------------------------------------ combinaciones
@@ -337,6 +339,7 @@ class Game:
             self.hands[p].append(c)
             drawn.append(c)
         self.last_drawn = drawn
+        self.last_from = 'stock'
         if ended:
             self._say('Se ha acabado el mazo.')
             self._end_hand(None)
@@ -396,6 +399,7 @@ class Game:
                 self.red3[side].append(c)
         self.hands[p].extend(rest_hand)
         self.last_drawn = list(rest_hand)
+        self.last_from = 'pile'
         self.phase = 'play'
         desc, news = self._describe(side, old, new, touched)
         self._say('%s coge el pozo (%d carta%s) y baja %s.'
@@ -527,6 +531,7 @@ class Game:
             'sides': sides,
             'opt': self.opt,
             'last_drawn': self.last_drawn if p == self.turn else [],
+            'last_from': getattr(self, 'last_from', None) if p == self.turn else None,
             'hand_over': self.hand_over, 'result': self.result, 'prev': self.prev,
             'game_over': self.game_over, 'winners': self.winners,
             'history': self.history,

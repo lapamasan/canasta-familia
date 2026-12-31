@@ -78,6 +78,7 @@
     if (S.seenChat === null) S.seenChat = chatCount();
     reconcile();
     render();
+    maybeReveal();
   }
 
   function startPoll() { pollLoop(++S.pollId); }
@@ -119,6 +120,7 @@
     S.sel.clear(); S.staged = [];
     S.pollId++;
     setConn(true);
+    hideReveal();
     closePanel();
     history.replaceState(null, '', '/');
     document.title = 'Canasta en familia';
@@ -193,6 +195,36 @@
     const ids = [...S.sel, ...S.staged.flatMap(gr => gr.cards)];
     return ids.reduce((a, id) => a + (byId.has(id) ? pts(byId.get(id)) : 0), 0) + pts(g.pile.top);
   }
+  const cardName = c => c.r === 'JK' ? 'un joker' : `el ${c.r}${SYM[c.s]}`;
+  const joinY = xs => xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}` : (xs[0] || '');
+
+  // Reparte las cartas elegidas en combinaciones, una por cada número (así se puede bajar todo de
+  // una vez). Los comodines completan primero las que no llegan a 3 cartas y los que sobran van con
+  // la carta del pozo o con la combinación más larga.
+  function autoGroups(g, cards, top) {
+    const onTable = new Set(g.sides[g.my_side].melds.map(m => m.r));
+    const maxw = g.opt.maxwild || 3;
+    const map = new Map(), wilds = [];
+    const put = c => { if (!map.has(c.r)) map.set(c.r, { r: c.r, nat: [], wild: [] }); map.get(c.r).nat.push(c); };
+    if (top) put(top);
+    for (const c of cards) if (isWild(c)) wilds.push(c); else put(c);
+    const gs = [...map.values()];
+    if (!gs.length) return [];
+    const ok = gr => gr.r !== '3' && gr.wild.length < maxw && (gr.nat.length >= 2 || onTable.has(gr.r));
+    for (const gr of gs) {
+      while (wilds.length && ok(gr) && !onTable.has(gr.r) && gr.nat.length + gr.wild.length < 3) gr.wild.push(wilds.shift());
+    }
+    const isTop = gr => (top && gr.r === top.r ? 1 : 0);
+    const order = [...gs].sort((a, b) => isTop(b) - isTop(a) ||
+      (b.nat.length + b.wild.length) - (a.nat.length + a.wild.length));
+    for (const gr of order) while (wilds.length && ok(gr)) gr.wild.push(wilds.shift());
+    if (wilds.length) order[0].wild.push(...wilds.splice(0));   // el servidor dirá qué falla
+    return gs.map(gr => ({ r: gr.r, cards: [...gr.nat, ...gr.wild].map(c => c.id), w: gr.wild.length }));
+  }
+  function describeGroups(g, gs) {
+    const onTable = new Set(g.sides[g.my_side].melds.map(m => m.r));
+    return joinY(gs.map(gr => `${gr.cards.length} ${onTable.has(gr.r) ? 'a los ' : ''}${PLURAL[gr.r] || gr.r}`));
+  }
 
   function handLayout(n) {
     const W = Math.min(document.documentElement.clientWidth, 900) - 22;
@@ -213,6 +245,7 @@
   // ------------------------------------------------------------ portada
   function renderHome(msg) {
     S.st = null;
+    app.style.paddingBottom = '';
     const code = (new URLSearchParams(location.search).get('sala') || '').toUpperCase().slice(0, 4);
     let name = '';
     try { name = localStorage.getItem('canasta.nombre') || ''; } catch (e) { /* nada */ }
@@ -277,6 +310,7 @@
   // ------------------------------------------------------------ sala de espera
   function renderLobby() {
     const st = S.st, host = st.me === st.host, n = st.n, o = st.opt;
+    app.style.paddingBottom = '';
     const seat = i => {
       const s = st.seats[i];
       if (!s) return `<button class="seat empty" data-act="seat" data-seat="${i}">Sitio libre · sentarme aquí</button>`;
@@ -348,46 +382,68 @@
     return ev.map(e => esc(e.t)).join('<br>');
   }
 
-  function barHtml(g, myTurn) {
+  // Botones (en la barra fija de abajo, siempre de una fila) y texto de ayuda (debajo de la mano,
+  // para que nunca tape las cartas).
+  function actionsHtml(g, myTurn) {
+    const out = (hint, b) => ({
+      tip: hint ? `<div class="tip ${myTurn ? 'mine' : ''}">${hint}</div>` : '',
+      bar: b.length ? `<div class="bar"><div class="in">${b.join('')}</div></div>` : '',
+    });
     if (g.hand_over) {
-      return `<div class="bar"><div class="in">${S.hideModal ? '<button class="btn primary" data-act="showmodal">Ver los puntos</button>' : ''}</div></div>`;
+      return out('', S.hideModal ? ['<button class="btn primary" data-act="showmodal">Ver los puntos</button>'] : []);
     }
-    if (!myTurn) {
-      return `<div class="bar"><div class="in"><div class="hint">Espera tu turno. Mientras, puedes ir eligiendo cartas.</div></div></div>`;
-    }
+    if (!myTurn) return out('Espera tu turno. Mientras, puedes ir eligiendo cartas.', []);
     const n = S.sel.size, ns = S.staged.length, b = [];
+    const sd = g.sides[g.my_side];
     let hint = '';
     if (g.phase === 'draw') {
-      const sd = g.sides[g.my_side], top = g.pile.top, bonus = pileBonus(g);
+      const top = g.pile.top, bonus = pileBonus(g);
       const takeFirst = bonus && (n || ns);
-      const drawBtn = `<button class="btn ${takeFirst ? '' : 'primary'}" data-act="draw">${g.stock ? 'Robar del mazo' : 'Mazo vacío: acabar la mano'}</button>`;
-      const takeBtn = `<button class="btn ${takeFirst ? 'primary' : ''}" data-act="take">${n ? `Llevarme el pozo (con ${n})` : 'Llevarme el pozo'}</button>`;
+      const drawBtn = `<button class="btn ${takeFirst ? '' : 'primary'}" data-act="draw">${g.stock ? 'Robar del mazo' : 'Mazo vacío: acabar'}</button>`;
+      const takeBtn = `<button class="btn ${takeFirst ? 'primary' : ''}" data-act="take">${n ? `Llevarme el pozo (${n})` : 'Llevarme el pozo'}</button>`;
       if (takeFirst) b.push(takeBtn, drawBtn); else b.push(drawBtn, takeBtn);
-      if (n >= 3 && !sd.melded) b.push('<button class="btn ghost" data-act="stage">Preparar otra combinación</button>');
       if (!n && !ns) {
-        hint = g.opt.frozen ? 'Para llevarte el pozo, elige antes en tu mano la pareja de la carta de arriba.'
-          : 'Para llevarte el pozo, elige antes las cartas de tu mano que van con la de arriba.';
-      } else if (bonus && !sd.melded) {
-        const sum = takePoints(g);
-        hint = `Con el <b>${cardLabel(top)}</b> del pozo sumas <b>${sum} de ${sd.min}</b> puntos.` +
-          (sum >= sd.min ? ' Pulsa «Llevarme el pozo».' : ' Te faltan puntos: añade más cartas o prepara otra combinación.');
+        hint = g.opt.frozen ? 'Roba del mazo, o elige en tu mano la pareja de la carta de arriba para llevarte el pozo.'
+          : 'Roba del mazo, o elige las cartas de tu mano que van con la de arriba para llevarte el pozo.';
       } else if (bonus) {
-        hint = `Pulsa «Llevarme el pozo» para bajar el ${cardLabel(top)} con tus cartas.`;
+        const what = describeGroups(g, autoGroups(g, selCards(), top));
+        if (!sd.melded) {
+          const sum = takePoints(g);
+          hint = `Con el <b>${cardLabel(top)}</b> del pozo bajarás ${what}: <b>${sum} de ${sd.min}</b> puntos.` +
+            (sum >= sd.min ? ' Pulsa «Llevarme el pozo».' : ' Te faltan puntos: elige más cartas.');
+        } else {
+          hint = `Pulsa «Llevarme el pozo» para bajar ${what} (con el <b>${cardLabel(top)}</b> del pozo).`;
+        }
       } else if (top && !g.pile.blocked && !isWild(top)) {
-        hint = (g.opt.frozen || !sd.melded
+        hint = g.opt.frozen || !sd.melded
           ? `Para llevarte el pozo tienes que elegir una pareja de ${PLURAL[top.r] || top.r}.`
-          : `Para llevarte el pozo elige las cartas que van con el ${cardLabel(top)}.`) +
-          (ns ? ' Las combinaciones preparadas se bajarán junto con el pozo.' : '');
+          : `Para llevarte el pozo elige las cartas que van con el ${cardLabel(top)}.`;
       }
     } else {
-      if (n) b.push(`<button class="btn" data-act="stage">Combinar (${n})</button>`);
-      if (ns) b.push('<button class="btn primary" data-act="meld">Bajar</button>');
+      if (ns || n >= 2) b.push(`<button class="btn primary" data-act="meld">${ns && n >= 2 ? 'Bajar todo' : n >= 2 ? `Bajar (${n})` : 'Bajar'}</button>`);
+      if (n >= 2) b.push(`<button class="btn" data-act="stage">Combinar (${n})</button>`);
       if (n === 1) b.push(`<button class="btn warn" data-act="discard">${ns ? 'Bajar y descartar' : 'Descartar'}</button>`);
-      if (!n && !ns) hint = 'Elige cartas para combinarlas o una sola para descartarla. Para añadir a la mesa, elige cartas y toca vuestra combinación.';
-      else if (n > 1 && !ns) hint = 'Toca «Combinar» para hacer una combinación nueva, o toca una vuestra para añadirlas.';
+      if (ns) b.push('<button class="btn ghost" data-act="unstageall">Deshacer</button>');
+      const got = g.last_from === 'stock' && g.last_drawn.length
+        ? `<b>Has robado ${joinY(g.last_drawn.map(id => g.hand.find(c => c.id === id)).filter(Boolean).map(cardName))}.</b> ` : '';
+      if (!n && !ns) {
+        hint = got + 'Elige cartas para bajarlas o una sola para descartarla. Para añadir a la mesa, elige cartas y toca vuestra combinación.';
+      } else if (n >= 2) {
+        const sel = selCards();
+        const what = sel.some(c => !isWild(c)) ? describeGroups(g, autoGroups(g, sel, null)) : '';
+        const byId = new Map(g.hand.map(c => [c.id, c]));
+        const sum = [...S.sel, ...S.staged.flatMap(gr => gr.cards)].reduce((a, id) => a + pts(byId.get(id)), 0);
+        hint = (what ? `Bajarás ${what}${ns ? ' y lo preparado' : ''}` : 'Toca una combinación vuestra para añadir los comodines') +
+          (what && !sd.melded ? `: <b>${sum} de ${sd.min}</b> puntos.` : '.') +
+          (what ? ' También puedes tocar una combinación vuestra para añadirlas.' : '');
+      } else if (n === 1) {
+        hint = ns ? 'Pulsa «Bajar y descartar» para bajar lo preparado y tirar esta carta.'
+          : 'Pulsa «Descartar» para tirar esta carta, o toca una combinación vuestra para añadirla.';
+      } else {
+        hint = 'Pulsa «Bajar», o elige la carta que quieres descartar.';
+      }
     }
-    if (ns) b.push('<button class="btn ghost" data-act="unstageall">Deshacer</button>');
-    return `<div class="bar"><div class="in">${hint ? `<div class="hint">${hint}</div>` : ''}${b.join('')}</div></div>`;
+    return out(hint, b);
   }
 
   function scoreTable(g, R) {
@@ -525,7 +581,7 @@
       stagedHtml = `<div class="staged"><div class="sh">Preparado para bajar${need}</div>${S.staged.map((gr, i) => {
         const cs = gr.cards.map(id => byId.get(id));
         const r = gr.to || (cs.find(c => !isWild(c)) || {}).r;
-        const add = gr.to && mySide.melds.some(m => m.r === gr.to);
+        const add = mySide.melds.some(m => m.r === r);
         return `<div class="sg" data-act="addstaged" data-i="${i}"><span class="lbl">${add ? 'a los ' : ''}${PLURAL[r] || ''}</span>` +
           `<span class="cards">${cs.map(c => cardHtml(c)).join('')}</span>` +
           `<button class="x" data-act="unstage" data-i="${i}" aria-label="Quitar">✕</button></div>`;
@@ -548,7 +604,41 @@
         <span class="me"><span class="av c0 small">${esc(initial(g.names[me]))}</span>Tú · ${g.hand.length} carta${g.hand.length === 1 ? '' : 's'}</span>${selInfo}</div>
       <div class="hand" style="--cw:${L.cw}px">${handHtml || '<em>Sin cartas</em>'}</div></div>`;
 
-    app.innerHTML = header + felt + stagedHtml + handBox + barHtml(g, myTurn) + modalHtml(g);
+    const A = actionsHtml(g, myTurn);
+    app.innerHTML = header + felt + stagedHtml + handBox + A.tip + A.bar + modalHtml(g);
+    fitBar();
+  }
+
+  // Deja sitio debajo para la barra de botones, mida lo que mida.
+  function fitBar() {
+    const bar = app.querySelector('.bar');
+    app.style.paddingBottom = `${bar ? bar.offsetHeight + 16 : 90}px`;
+  }
+
+  // Al robar, se enseña en grande la carta (o las cartas) que te ha tocado.
+  const revealEl = document.createElement('div');
+  revealEl.className = 'reveal hidden';
+  document.body.appendChild(revealEl);
+  let revealT, revealKey = '';
+  const hideReveal = () => { clearTimeout(revealT); revealEl.classList.add('hidden'); };
+  revealEl.addEventListener('click', hideReveal);
+  function maybeReveal() {
+    const g = S.st && S.st.game;
+    if (!g || g.hand_over || g.turn !== g.me || g.phase !== 'play' || !g.last_drawn.length) return;
+    const key = `${S.st.code}:${g.hand_no}:${g.last_from}:${g.last_drawn.join(',')}`;
+    if (key === revealKey) return;
+    revealKey = key;
+    const byId = new Map(g.hand.map(c => [c.id, c]));
+    const cs = g.last_drawn.map(id => byId.get(id)).filter(Boolean);
+    if (!cs.length) return;
+    const pile = g.last_from === 'pile';
+    const title = pile ? `Del pozo te llevas ${cs.length} carta${cs.length > 1 ? 's' : ''}`
+      : `Has robado ${joinY(cs.map(cardName))}`;
+    revealEl.innerHTML = `<div class="rv ${pile ? 'pile' : ''}"><div class="rt">${title}</div>` +
+      `<div class="rc">${cs.map(c => cardHtml(c)).join('')}</div><div class="rs">Toca para cerrar</div></div>`;
+    revealEl.classList.remove('hidden');
+    clearTimeout(revealT);
+    revealT = setTimeout(hideReveal, pile ? 3500 : 2500);
   }
 
   // ------------------------------------------------------------ jugadas
@@ -578,11 +668,16 @@
 
   async function doTake() {
     if (!myPhase('draw')) return;
-    const top = S.st.game.pile.top;
+    const g = S.st.game, top = g.pile.top;
     if (!top) { toast('El pozo está vacío.'); return; }
-    const sel = [...S.sel];
+    if (g.pile.blocked) {
+      toast(isWild(top) ? 'Con un comodín encima no se puede coger el pozo.' : 'Hay un 3 negro encima: el pozo está bloqueado.');
+      return;
+    }
+    const sel = selCards();
     const groups = stagedGroups();
-    groups.push(sel.length ? { cards: [top.id].concat(sel) } : { cards: [top.id], to: top.r });
+    if (sel.length) groups.push(...autoGroups(g, sel, top).map(gr => ({ cards: gr.cards })));
+    else groups.push({ cards: [top.id], to: top.r });
     const r = await act('take', { groups });
     if (r && r.ok) { S.staged = []; S.sel.clear(); renderGame(); }
   }
@@ -590,13 +685,22 @@
   function doStage() {
     const cs = selCards();
     if (!cs.length) return;
-    const ranks = new Set(cs.filter(c => !isWild(c)).map(c => c.r));
-    if (ranks.size > 1) { toast('Una combinación tiene que ser de cartas del mismo número.'); return; }
-    if (!ranks.size) { toast('Los comodines tienen que ir con cartas normales: elígelas también, o toca una combinación vuestra.'); return; }
-    if (ranks.has('3') && cs.some(isWild)) { toast('Los treses negros no se pueden combinar con comodines.'); return; }
-    S.staged.push({ cards: cs.map(c => c.id), to: null });
+    const gs = groupsFromSel(cs);
+    if (!gs) return;
+    gs.forEach(gr => S.staged.push({ cards: gr.cards, to: null }));
     S.sel.clear();
     renderGame();
+  }
+
+  // Las cartas elegidas, repartidas en combinaciones (una por número); null si no se puede.
+  function groupsFromSel(cs) {
+    if (!cs.some(c => !isWild(c))) {
+      toast('Los comodines tienen que ir con cartas normales: elígelas también, o toca una combinación vuestra.');
+      return null;
+    }
+    const gs = autoGroups(S.st.game, cs, null);
+    if (gs.some(gr => gr.r === '3' && gr.w)) { toast('Los treses negros no se pueden combinar con comodines.'); return null; }
+    return gs;
   }
 
   function addTo(r) {
@@ -624,9 +728,17 @@
   }
 
   async function doMeld() {
-    if (!myPhase('play') || !S.staged.length) return;
-    const r = await act('meld', { groups: stagedGroups() });
-    if (r && r.ok) { S.staged = []; renderGame(); }
+    if (!myPhase('play')) return;
+    const groups = stagedGroups();
+    const withSel = S.sel.size >= 2;
+    if (withSel) {
+      const gs = groupsFromSel(selCards());
+      if (!gs) return;
+      groups.push(...gs.map(gr => ({ cards: gr.cards })));
+    }
+    if (!groups.length) return;
+    const r = await act('meld', { groups });
+    if (r && r.ok) { S.staged = []; if (withSel) S.sel.clear(); renderGame(); }
   }
 
   async function doDiscard() {
@@ -748,7 +860,7 @@
         <li>Roba ${o.draw === 2 ? '2 cartas' : '1 carta'} del mazo o llévate el pozo, baja si quieres y descarta una carta.</li>
         <li>Combinación: 3 o más cartas del mismo número, con al menos 2 normales y como mucho 3 comodines.</li>
         <li>Con 7 cartas es canasta: limpia (sin comodines) 500 y sucia 300. A una limpia no se le pueden poner comodines.</li>
-        <li>Cómo se hace: toca las cartas, pulsa «Combinar» y luego «Bajar». Para añadir a lo que ya tenéis en la mesa, elige las cartas y toca esa combinación.</li></ul>
+        <li>Cómo se hace: toca las cartas (pueden ser de varios números a la vez) y pulsa «Bajar». Para añadir a lo que ya tenéis en la mesa, elige las cartas y toca esa combinación.</li></ul>
       <h3>Bajar por primera vez</h3><ul>
         <li>En cada mano, la primera bajada de la pareja necesita 15 puntos si vais en negativo, 50 hasta 1.495, 90 desde 1.500 y 120 desde 3.000.</li>
         <li>Cuando uno de la pareja ya ha bajado, el compañero no necesita esos puntos.</li></ul>
