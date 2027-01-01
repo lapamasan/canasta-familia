@@ -19,9 +19,13 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #hud{position:fixed;inset:0;display:none;pointer-events:none}
 #hud .pe{pointer-events:auto}
 #steerZone{position:absolute;left:0;top:18%;bottom:0;width:48%;pointer-events:auto;touch-action:none}
-#knob{position:absolute;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;border:3px solid rgba(255,255,255,.35);background:radial-gradient(circle,rgba(255,255,255,.10),rgba(255,255,255,.03));display:none;pointer-events:none}
-#knob:before{content:'';position:absolute;left:8px;right:8px;top:50%;height:4px;margin-top:-2px;background:rgba(255,255,255,.22);border-radius:2px}
-#knobDot{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#cfe6ff 45%,#7ab4ff);box-shadow:0 4px 12px rgba(0,0,0,.35)}
+#knob{position:absolute;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;border:3px solid rgba(255,255,255,.5);background:radial-gradient(circle,rgba(20,30,70,.32),rgba(20,30,70,.14));box-shadow:0 0 0 2px rgba(10,14,40,.35);pointer-events:none;opacity:.6;transition:opacity .15s}
+#knob.home{left:calc(var(--sl) + 100px);top:calc(100% - var(--sb) - 94px)}
+#knob.act{opacity:1}
+#knob:before,#knob:after{content:'';position:absolute;top:50%;margin-top:-10px;width:0;height:0;border-top:10px solid transparent;border-bottom:10px solid transparent}
+#knob:before{left:8px;border-right:13px solid rgba(255,255,255,.6)}
+#knob:after{right:8px;border-left:13px solid rgba(255,255,255,.6)}
+#knobDot{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#cfe6ff 45%,#7ab4ff);border:3px solid rgba(255,255,255,.9);box-shadow:0 4px 12px rgba(0,0,0,.35)}
 .itemslot{position:absolute;left:calc(10px + var(--sl));top:calc(8px + var(--st));width:78px;height:78px;border-radius:22px;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.35),rgba(20,30,70,.55));border:3px solid rgba(255,255,255,.85);box-shadow:0 0 0 3px rgba(20,24,60,.6),0 6px 14px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:44px;line-height:1}
 .itemslot.ready{animation:pop .3s ease-out;border-color:#fff7b8;box-shadow:0 0 0 3px rgba(20,24,60,.6),0 0 22px rgba(255,236,120,.75)}
 #itemN{position:absolute;right:-6px;bottom:-8px;font-weight:900;font-size:18px;text-shadow:0 2px 0 #000,0 0 6px #000}
@@ -178,7 +182,7 @@ input[type=range]{width:100%;accent-color:#ffd23a}
   <div id="ink"></div>
   <div id="flash"></div>
   <div id="steerZone"></div>
-  <div id="knob"><div id="knobDot"></div></div>
+  <div id="knob" class="home"><div id="knobDot"></div></div>
   <div class="itemslot" id="itemSlot"><span id="itemIcon"></span><span id="itemN"></span></div>
   <div class="coins"><i></i><span id="coins">0</span></div>
   <canvas id="map"></canvas>

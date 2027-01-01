@@ -7,13 +7,15 @@ const INPUT = {
     addEventListener('keyup', e => { this.keys[e.code] = false; });
     addEventListener('blur', () => { this.keys = {}; });
     const zone = document.getElementById('steerZone');
-    const onStart = e => { for (const t of e.changedTouches) { if (this.steerT === null) { this.steerT = t.identifier; this.steerX0 = t.clientX; this.steerX = t.clientX; UI.knob(t.clientX, t.clientY, true); } } e.preventDefault(); };
-    const onMove = e => { for (const t of e.changedTouches) if (t.identifier === this.steerT) { this.steerX = t.clientX; UI.knobMove(t.clientX); } e.preventDefault(); };
+    // joystick: fijo abajo a la izquierda; si tocas lejos de el, aparece bajo el dedo
+    const grab = (id, x, y) => { this.steerT = id; this.steerX0 = UI.knob(x, y, true); this.steerX = x; UI.knobMove(x, y); };
+    const onStart = e => { for (const t of e.changedTouches) { if (this.steerT === null) grab(t.identifier, t.clientX, t.clientY); } e.preventDefault(); };
+    const onMove = e => { for (const t of e.changedTouches) if (t.identifier === this.steerT) { this.steerX = t.clientX; UI.knobMove(t.clientX, t.clientY); } e.preventDefault(); };
     const onEnd = e => { for (const t of e.changedTouches) if (t.identifier === this.steerT) { this.steerT = null; UI.knob(0, 0, false); } e.preventDefault(); };
     zone.addEventListener('touchstart', onStart, { passive: false }); zone.addEventListener('touchmove', onMove, { passive: false }); zone.addEventListener('touchend', onEnd, { passive: false }); zone.addEventListener('touchcancel', onEnd, { passive: false });
     // raton para probar en ordenador
-    zone.addEventListener('mousedown', e => { this.steerT = 'm'; this.steerX0 = e.clientX; this.steerX = e.clientX; UI.knob(e.clientX, e.clientY, true); });
-    addEventListener('mousemove', e => { if (this.steerT === 'm') { this.steerX = e.clientX; UI.knobMove(e.clientX); } });
+    zone.addEventListener('mousedown', e => grab('m', e.clientX, e.clientY));
+    addEventListener('mousemove', e => { if (this.steerT === 'm') { this.steerX = e.clientX; UI.knobMove(e.clientX, e.clientY); } });
     addEventListener('mouseup', () => { if (this.steerT === 'm') { this.steerT = null; UI.knob(0, 0, false); } });
     const bind = (id, key, extra) => {
       const el = document.getElementById(id);
@@ -29,15 +31,13 @@ const INPUT = {
     const rz = document.getElementById('hud');
     rz.addEventListener('touchstart', e => { for (const t of e.touches) if (t.clientX > innerWidth * 0.5) this.rightTouch = true; }, { passive: true });
     rz.addEventListener('touchend', e => { this.rightTouch = [...e.touches].some(t => t.clientX > innerWidth * 0.5); }, { passive: true });
-    addEventListener('devicemotion', e => { const g = e.accelerationIncludingGravity; if (!g) return; const ang = (screen.orientation && screen.orientation.angle !== undefined) ? screen.orientation.angle : (window.orientation || 0); const v = ang === 90 ? g.y : ang === -90 || ang === 270 ? -g.y : g.x; this.tilt = clamp(-v / 4.2, -1, 1) * (SAVE.set.tiltInv ? -1 : 1); });
   },
   read() {
     const k = this.keys; const o = this.last || (this.last = {});
     let ks = 0; if (k.ArrowLeft || k.KeyA) ks -= 1; if (k.ArrowRight || k.KeyD) ks += 1;
     this.kbSteer = damp(this.kbSteer, ks, ks ? 9 : 14, 1 / 60);
     let steer = this.kbSteer;
-    if (this.steerT !== null) { const dx = this.steerX - this.steerX0; steer = clamp((Math.abs(dx) < 6 ? 0 : dx - Math.sign(dx) * 6) / (52 * (SAVE.set.sens || 1)), -1, 1); }
-    else if (SAVE.set.steer === 'tilt' && !ks) steer = Math.abs(this.tilt) < 0.06 ? 0 : this.tilt;
+    if (this.steerT !== null) { const dx = this.steerX - this.steerX0; steer = clamp((Math.abs(dx) < 6 ? 0 : dx - Math.sign(dx) * 6) / (44 / (SAVE.set.sens || 1)), -1, 1); }
     let gas = (k.ArrowUp || k.KeyW || this.btn.gas) ? 1 : 0, brake = (k.ArrowDown || k.KeyS || this.btn.brake) ? 1 : 0;
     let drift = !!(k.Space || k.ShiftLeft || k.ShiftRight || k.KeyK || this.btn.drift);
     let item = !!(k.KeyX || k.KeyE || k.KeyL || k.Enter || this.btn.item);
@@ -73,7 +73,7 @@ const UI = {
   },
   help() {
     this.show(`<div class="card wide"><h2>Cómo jugar</h2><div class="cols2">
-      <div><p><b>Girar:</b> arrastra el dedo en la mitad izquierda (o inclina el móvil, en Ajustes).</p><p><b>Acelerar:</b> el kart acelera solo. Frena con <b>⏪</b>.</p><p><b>Derrape:</b> mantén <b>DERRAPE</b> mientras giras. Las chispas cambian de <span style="color:#5ab4ff">azul</span> a <span style="color:#ffa020">naranja</span> y a <span style="color:#d860ff">morado</span>: suelta para un miniturbo.</p><p><b>Salida turbo:</b> toca la pantalla justo cuando sale el <b>2</b>.</p></div>
+      <div><p><b>Girar:</b> mueve el <b>joystick</b> de abajo a la izquierda hacia los lados. También puedes tocar en cualquier sitio de la mitad izquierda y aparecerá bajo tu dedo.</p><p><b>Acelerar:</b> el kart acelera solo. Frena con <b>⏪</b>.</p><p><b>Derrape:</b> mantén <b>DERRAPE</b> mientras giras. Las chispas cambian de <span style="color:#5ab4ff">azul</span> a <span style="color:#ffa020">naranja</span> y a <span style="color:#d860ff">morado</span>: suelta para un miniturbo.</p><p><b>Salida turbo:</b> toca la pantalla justo cuando sale el <b>2</b>.</p></div>
       <div><p><b>Objetos:</b> pasa por los orbes de colores. Toca <b>OBJETO</b> para usarlo; desliza hacia abajo para lanzarlo hacia atrás. Mantén pulsado para llevarlo detrás como escudo.</p><p>Si vas delante te tocarán objetos de defensa; si vas detrás, los más potentes.</p><p><b>Rampas:</b> pulsa DERRAPE al saltar para hacer un truco y ganar turbo.</p><p><b>Tuercas:</b> cada una te da un poco más de velocidad (máx. 10).</p></div></div>
       <button class="big" id="ok">Entendido</button></div>`);
     this.btns({ ok: () => this.main() });
@@ -127,13 +127,12 @@ const UI = {
     this.screen = 'settings'; if (GAME.demo) MENU3D.mode = 'show'; const s = SAVE.set;
     const sw = (id, on, txt) => `<button class="tog ${on ? 'on' : ''}" id="${id}"><i></i>${txt}</button>`;
     this.show(`<div class="card wide"><h2>Ajustes</h2><div class="cols2">
-      <div>${sw('sGas', s.autoGas, 'Acelerar solo')}${sw('sAssist', s.assist, 'Ayuda al volante')}${sw('sTilt', s.steer === 'tilt', 'Girar inclinando el móvil')}${sw('sInv', s.tiltInv, 'Invertir inclinación')}${sw('sShake', s.shake, 'Temblor de cámara')}</div>
+      <div>${sw('sGas', s.autoGas, 'Acelerar solo')}${sw('sAssist', s.assist, 'Ayuda al volante')}${sw('sShake', s.shake, 'Temblor de cámara')}</div>
       <div><label>Música <input type="range" id="sMus" min="0" max="1" step="0.1" value="${s.music}"></label><label>Efectos <input type="range" id="sSfx" min="0" max="1" step="0.1" value="${s.sfx}"></label><label>Sensibilidad del giro <input type="range" id="sSens" min="0.6" max="1.6" step="0.1" value="${s.sens || 1}"></label>
       <div class="row small"><span>Gráficos:</span>${[['alta', 'Altos'], ['media', 'Medios'], ['baja', 'Bajos']].map(([k, n]) => `<button class="chip q ${s.quality === k ? 'sel' : ''}" data-k="${k}">${n}</button>`).join('')}</div></div></div>
       <button class="big" id="ok">Hecho</button></div>`);
     const tg = (id, fn) => { $(id).onclick = () => { AU.init(); AU.play('tap'); fn(); $(id).classList.toggle('on'); saveGame(); }; };
-    tg('sGas', () => s.autoGas = !s.autoGas); tg('sAssist', () => s.assist = !s.assist); tg('sShake', () => s.shake = !s.shake); tg('sInv', () => s.tiltInv = !s.tiltInv);
-    tg('sTilt', () => { s.steer = s.steer === 'tilt' ? 'drag' : 'tilt'; if (s.steer === 'tilt' && window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) DeviceMotionEvent.requestPermission().catch(() => { }); });
+    tg('sGas', () => s.autoGas = !s.autoGas); tg('sAssist', () => s.assist = !s.assist); tg('sShake', () => s.shake = !s.shake);
     $('sMus').oninput = e => { s.music = +e.target.value; AU.apply(); saveGame(); }; $('sSfx').oninput = e => { s.sfx = +e.target.value; AU.apply(); AU.play('coin'); saveGame(); }; $('sSens').oninput = e => { s.sens = +e.target.value; saveGame(); };
     document.querySelectorAll('.q').forEach(b => b.onclick = () => { AU.play('tap'); s.quality = b.dataset.k; applyQuality(); document.querySelectorAll('.q').forEach(x => x.classList.toggle('sel', x === b)); saveGame(); });
     this.btns({ ok: back });
@@ -143,7 +142,7 @@ const UI = {
   raceHud() {
     this.hide(); $('hud').style.display = 'block'; this.hudCache = {};
     $('bGas').style.display = SAVE.set.autoGas ? 'none' : 'flex';
-    $('steerZone').style.display = 'block';
+    $('steerZone').style.display = 'block'; INPUT.steerT = null; this.knob(0, 0, false); $('knob').style.display = '';
     this.drawMapBase();
   },
   count(n) { const el = $('count'); el.textContent = n > 0 ? n : '¡YA!'; el.className = 'count on c' + n; clearTimeout(this._ct); this._ct = setTimeout(() => { el.className = 'count'; }, n > 0 ? 800 : 900); },
@@ -151,8 +150,15 @@ const UI = {
   flash() { const el = $('flash'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); },
   ink() { const el = $('ink'); el.innerHTML = ''; for (let i = 0; i < 7; i++) { const d = document.createElement('i'); d.style.left = rand(5, 85) + '%'; d.style.top = rand(5, 75) + '%'; d.style.width = d.style.height = rand(70, 170) + 'px'; el.appendChild(d); } el.classList.add('on'); clearTimeout(this._it); this._it = setTimeout(() => el.classList.remove('on'), 4000); },
   hitMark(k) { },
-  knob(x, y, on) { const el = $('knob'); if (!on) { el.style.display = 'none'; return; } el.style.display = 'block'; el.style.left = x + 'px'; el.style.top = y + 'px'; this._kx = x; $('knobDot').style.transform = 'translateX(0px)'; },
-  knobMove(x) { $('knobDot').style.transform = `translateX(${clamp(x - this._kx, -52, 52)}px)`; },
+  knob(x, y, on) {
+    const el = $('knob');
+    if (!on) { el.classList.add('home'); el.classList.remove('act'); el.style.left = el.style.top = ''; $('knobDot').style.transform = ''; return 0; }
+    const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (Math.hypot(x - cx, y - cy) < 90) { this._kx = cx; this._ky = cy; }
+    else { el.classList.remove('home'); el.style.left = x + 'px'; el.style.top = y + 'px'; this._kx = x; this._ky = y; }
+    el.classList.add('act'); return this._kx;
+  },
+  knobMove(x, y) { let dx = x - this._kx, dy = y - this._ky; const l = Math.hypot(dx, dy); if (l > 50) { dx *= 50 / l; dy *= 50 / l; } $('knobDot').style.transform = `translate(${dx}px,${dy}px)`; },
   drawMapBase() {
     const T = GAME.T; const c = document.createElement('canvas'); const S = 150 * 2; c.width = c.height = S; const x = c.getContext('2d');
     let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9; for (let i = 0; i < T.N; i += 4) { minx = Math.min(minx, T.X[i]); maxx = Math.max(maxx, T.X[i]); minz = Math.min(minz, T.Z[i]); maxz = Math.max(maxz, T.Z[i]); }
@@ -191,7 +197,7 @@ const UI = {
     for (const k of order) { const px = m.ox + (m.minx + (m.S - 2 * m.ox) / m.sc - k.x) * m.sc, pz = m.oz + (m.maxz - k.z) * m.sc; x.beginPath(); x.arc(px, pz, k.isPlayer ? 11 : 8, 0, TAU); x.fillStyle = cssHex(k.ch.kart); x.fill(); x.lineWidth = k.isPlayer ? 4 : 2.5; x.strokeStyle = k.isPlayer ? '#fff' : 'rgba(0,0,0,0.6)'; x.stroke(); }
     for (const p of G.projs) if (p.type === 'avispon') { const px = m.ox + (m.minx + (m.S - 2 * m.ox) / m.sc - p.x) * m.sc, pz = m.oz + (m.maxz - p.z) * m.sc; x.font = '28px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🐝', px, pz); }
   },
-  finish(pl) { $('steerZone').style.display = 'none'; INPUT.steerT = null; this.knob(0, 0, false); const el = $('count'); if (GAME.mode === 'tt') { el.textContent = fmtTime(GAME.player.finishT); el.className = 'count on fin top'; clearTimeout(this._ct); this._ct = setTimeout(() => el.className = 'count', 3500); this.banner(GAME.newRecord ? '¡Nuevo récord!' : '¡Meta!', 3, '#ffd23a'); return; } el.textContent = pl + 'º'; el.className = 'count on fin' + (pl <= 3 ? ' top' : ''); clearTimeout(this._ct); this._ct = setTimeout(() => el.className = 'count', 3500); this.banner(pl === 1 ? '¡Has ganado!' : pl <= 3 ? '¡Al podio!' : '¡Meta!', 3, pl <= 3 ? '#ffd23a' : '#fff'); },
+  finish(pl) { $('steerZone').style.display = 'none'; INPUT.steerT = null; this.knob(0, 0, false); $('knob').style.display = 'none'; const el = $('count'); if (GAME.mode === 'tt') { el.textContent = fmtTime(GAME.player.finishT); el.className = 'count on fin top'; clearTimeout(this._ct); this._ct = setTimeout(() => el.className = 'count', 3500); this.banner(GAME.newRecord ? '¡Nuevo récord!' : '¡Meta!', 3, '#ffd23a'); return; } el.textContent = pl + 'º'; el.className = 'count on fin' + (pl <= 3 ? ' top' : ''); clearTimeout(this._ct); this._ct = setTimeout(() => el.className = 'count', 3500); this.banner(pl === 1 ? '¡Has ganado!' : pl <= 3 ? '¡Al podio!' : '¡Meta!', 3, pl <= 3 ? '#ffd23a' : '#fff'); },
   pause() {
     if (GAME.demo || (GAME.state !== 'race' && GAME.state !== 'count')) return; GAME.paused = true; MUS.muted = true; AU.engineSet(0, 1, 0, 0, 0, 0, false);
     this.show(`<div class="card"><h2>Pausa</h2><button class="big" id="cont">▶ Continuar</button><button id="rst">↻ Reiniciar carrera</button><button id="set">⚙️ Ajustes</button><button id="quit" class="ghost">Salir al menú</button></div>`, 'dim');
