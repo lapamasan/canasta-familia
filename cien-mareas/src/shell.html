@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b2233">
+<title>Cien mareas</title>
+<!--HEAD-->
+<style>
+/*FONTS*/
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:#050d1c;overflow:hidden;font-family:Poppins,ui-rounded,-apple-system,system-ui,sans-serif;color:#e8fffb;touch-action:none;overscroll-behavior:none}
+#cv{position:fixed;inset:0;display:block;touch-action:none}
+#safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;overflow-y:auto;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));z-index:5;touch-action:pan-y}
+.ov.dim{background:radial-gradient(ellipse at center,rgba(5,13,28,.35),rgba(5,13,28,.8))}
+button{font-family:inherit;font-weight:800;font-size:14px;color:#e8fffb;background:linear-gradient(180deg,rgba(30,70,85,.9),rgba(14,40,55,.95));border:1px solid rgba(94,240,208,.35);border-radius:12px;padding:10px 16px;margin:4px;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.35);transition:transform .08s}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+button.big{background:linear-gradient(180deg,#6ff7da,#2fb89c);color:#062a2a;border-color:#a8fff0;font-size:16px;padding:12px 22px}
+button.warn{background:rgba(80,20,30,.7);border-color:rgba(255,120,120,.4);font-size:12px}
+.title{display:flex;align-items:center;gap:6vw;width:100%;max-width:980px;justify-content:space-between}
+.logo .sup{letter-spacing:.4em;font-size:12px;color:#ffcf5a;font-weight:800}
+.logo h1{margin:2px 0 6px;font-size:clamp(34px,8vw,68px);font-weight:900;line-height:.95;color:#fff;text-shadow:0 0 24px rgba(94,240,208,.35),0 4px 0 #062a2a}
+.logo h1 span{color:#5ef0d0}
+.logo .tag{max-width:380px;font-size:13px;font-weight:600;opacity:.85;line-height:1.45}
+.menu{display:flex;flex-direction:column;min-width:240px}
+.menu .row{display:flex}.menu .row button{flex:1}
+.meta{font-size:11px;opacity:.6;margin-top:8px;text-align:center;font-weight:600}
+.card{background:linear-gradient(180deg,rgba(12,38,54,.96),rgba(6,22,34,.97));border:1px solid rgba(94,240,208,.25);border-radius:18px;padding:16px 20px;max-width:440px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.5);margin:auto}
+.card.wide{max-width:720px}
+.card h2{margin:0 0 8px;color:#5ef0d0;font-weight:900;font-size:22px}
+.card h3{margin:10px 0 4px;font-size:13px;color:#ffcf5a;letter-spacing:.05em}
+.card p{margin:6px 0;font-size:13px;font-weight:600;line-height:1.45}
+.card ul{margin:6px 0 10px;padding-left:18px;font-size:13px;font-weight:600;line-height:1.5}
+.small{font-size:12px!important;opacity:.85}
+.gold{color:#ffcf5a}.red{color:#ff8a8a!important}
+.tg{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;margin:8px 0}
+.tg input[type=checkbox]{width:20px;height:20px;accent-color:#5ef0d0}
+.tg input[type=range]{flex:1;accent-color:#5ef0d0}
+.opt{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left}
+.opt span{font-weight:600;font-size:12px;opacity:.8}
+.brief{width:100%;max-width:940px;background:linear-gradient(180deg,rgba(12,38,54,.95),rgba(6,22,34,.96));border:1px solid rgba(94,240,208,.25);border-radius:18px;padding:12px 18px;box-shadow:0 20px 50px rgba(0,0,0,.5);margin:auto}
+.brief .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.barrio{font-size:11px;letter-spacing:.12em;color:#ffcf5a;font-weight:800}
+.dots{display:flex;gap:4px}.dots i{font-style:normal;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;background:rgba(255,255,255,.08);color:rgba(255,255,255,.55)}
+.dots i.done{background:#2fb89c;color:#062a2a}.dots i.cur{background:#ffcf5a;color:#3a2a00;box-shadow:0 0 10px #ffcf5a}.dots i.boss{border:1px solid #ff8a8a}
+.bcols{display:flex;gap:16px;margin-top:6px}.bl{flex:1.05}.br{flex:1;display:flex;flex-direction:column;gap:6px;justify-content:center}
+.rn{font-size:11px;font-weight:800;letter-spacing:.2em;color:#5ef0d0;opacity:.8}
+.brief h2{margin:0 0 4px;font-size:clamp(20px,3.4vw,30px);font-weight:900;color:#fff}
+.badges{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+.badge{font-size:10px;font-weight:800;padding:3px 8px;border-radius:20px;background:rgba(255,255,255,.1);letter-spacing:.05em}
+.badge.limpieza{background:#2f7fb8}.badge.resistencia{background:#8a4ab8}.badge.objetivo{background:#2fb89c;color:#062a2a}.badge.boss{background:#c0403a}.badge.gold{background:rgba(255,207,90,.2);color:#ffcf5a}
+.goal{font-size:14px!important;font-weight:700;margin:6px 0;color:#fff}
+.tac,.reto{font-size:12px;font-weight:600;line-height:1.4;margin:6px 0;padding:6px 9px;border-radius:10px;background:rgba(94,240,208,.08)}
+.tac b,.reto b{font-size:10px;letter-spacing:.1em;color:#5ef0d0;margin-right:4px}
+.reto{background:rgba(255,207,90,.08)}.reto b{color:#ffcf5a}
+.wave{background:rgba(255,255,255,.05);border-radius:10px;padding:6px 9px;font-size:11.5px;line-height:1.35;font-weight:600;border-left:3px solid #5ef0d0}
+.wave b{color:#5ef0d0;margin-right:6px}.wave .who{color:#ffcf5a;font-weight:800}.wave .wd{display:block;opacity:.8;margin-top:2px}
+.brief .row{display:flex;justify-content:center;margin-top:8px}
+.rew{width:100%;max-width:960px;margin:auto}
+.rh{text-align:center;margin-bottom:8px}.rh h2{margin:2px 0;font-size:24px;font-weight:900;color:#fff}.sum{font-size:13px;font-weight:700;color:#ffcf5a}
+.picks{display:flex;gap:12px;justify-content:center;align-items:stretch}
+.pick{flex:1;max-width:300px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:14px;border-radius:16px;min-height:150px;position:relative;gap:6px;border-width:2px}
+.pick b{font-size:18px;font-weight:900;color:#fff}.pick span{font-size:12.5px;font-weight:600;line-height:1.4;opacity:.9}
+.pick .tagp{font-size:10px;letter-spacing:.12em;font-weight:800;opacity:1}
+.pick.p0{background:linear-gradient(180deg,rgba(120,40,40,.9),rgba(50,16,22,.95));border-color:#ff8a6a}.pick.p0 .tagp{color:#ffb09a}
+.pick.p1{background:linear-gradient(180deg,rgba(30,70,120,.9),rgba(12,28,55,.95));border-color:#7fd8ff}.pick.p1 .tagp{color:#aee6ff}
+.pick.p2{background:linear-gradient(180deg,rgba(30,100,85,.9),rgba(8,40,36,.95));border-color:#5ef0d0}.pick.p2 .tagp{color:#8ffbe3}
+.pick em{font-style:normal;font-size:11px;color:#ffcf5a}
+.mods,.shop{display:flex;flex-wrap:wrap;gap:6px}
+.mod,.sh{flex:1 1 200px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;font-size:12px}
+.mod span,.sh span{font-weight:600;font-size:11px;opacity:.8;line-height:1.35}
+.mod em,.sh em{font-style:normal;color:#ffcf5a;font-size:12px;margin-top:3px}
+.mod.on{border-color:#5ef0d0}
+.sh.off{opacity:.45}
+#rot{position:fixed;inset:0;z-index:20;background:#050d1c;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px}
+#rot .ph{width:60px;height:100px;border:4px solid #5ef0d0;border-radius:12px;animation:rot 1.6s ease-in-out infinite;margin-bottom:22px}
+@keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+#rot b{font-size:20px;color:#fff}#rot span{font-size:14px;opacity:.8;margin-top:6px}
+@media (max-height:430px){.card{padding:12px 16px}.card h2{font-size:19px}.brief{padding:10px 14px}.wave{font-size:10.5px;padding:4px 8px}.tac,.reto{font-size:11px;padding:4px 8px}.pick{min-height:120px;padding:10px}.pick b{font-size:16px}.pick span{font-size:11.5px}.logo .tag{font-size:12px}button{padding:8px 14px;font-size:13px}button.big{padding:10px 18px;font-size:15px}.goal{font-size:13px!important}}
+@media (max-width:700px){.bcols{flex-direction:column}.picks{gap:6px}.pick{padding:10px}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="safe"></div>
+<div id="ov" class="ov"></div>
+<div id="rot"><div class="ph"></div><b>Gira el móvil</b><span>Cien mareas se juega en horizontal</span></div>
+<script>
+/*SCRIPTS*/
+</script>
+</body>
+</html>
